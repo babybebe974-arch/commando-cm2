@@ -282,12 +282,20 @@ function finish(){
   $('sent').textContent='Envoi du résultat…';
   show('s-end');flush(true);
 }
-async function flush(report){
-  let q=LS.get('dt_q',[]);if(!q.length){if(report)$('sent').textContent='';return}
-  const rest=[];let okc=0;
+let flushing=Promise.resolve();
+function flush(report){flushing=flushing.then(()=>sendQueue(report)).catch(()=>{});return flushing}
+async function sendQueue(report){
+  const q=LS.get('dt_q',[]);if(!q.length){if(report)$('sent').textContent='Résultat envoyé à Monsieur Moussa ✓';return}
+  const done=new Set();
   for(const p of q){
-    try{const r=await fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(p)});if(r.ok)okc++;else rest.push(p)}catch(e){rest.push(p)}
+    try{
+      const r=await fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(p)});
+      const j=await r.json();
+      if(r.ok&&String(j.success)==='true')done.add(p.run);
+    }catch(e){}
   }
+  /* on relit la file : une série a pu être ajoutée pendant l'envoi */
+  const rest=LS.get('dt_q',[]).filter(p=>!done.has(p.run));
   LS.set('dt_q',rest);
   if(report)$('sent').textContent=rest.length?'Résultat gardé sur cet appareil, il sera envoyé plus tard.':'Résultat envoyé à Monsieur Moussa ✓';
 }
